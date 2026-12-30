@@ -149,11 +149,28 @@ const signal = () => { if ($('main.setup')) paint(false); }; addEventListener('o
 let wait; addEventListener('resize', () => { cancelAnimationFrame(wait); wait = requestAnimationFrame(() => fitAll()); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { const m = $('meta[name=theme-color]'); if (!main.querySelector('.chosen,.head,.chead')) m.content = getComputedStyle(document.body).backgroundColor; });
 
+/* ---------- when a new version comes out ---------- */
+// sw.js downloads it in the background. Then the app reopens itself on the same screen, as soon as that doesn't interrupt anything.
+const sw = isSecureContext && navigator.serviceWorker; let newer = false, touched = 0, asked = Date.now();
+if (sw) {
+  let had = !!sw.controller; // the very first visit gets one too, and that's not an update
+  sw.addEventListener('controllerchange', () => { if (had && !newer) { newer = true; reopen(); } had = true; });
+  for (const t of ['pointerdown', 'scroll', 'keydown']) addEventListener(t, () => { touched = performance.now(); }, { passive: true, capture: true });
+  // A home screen app can stay open for days, so it also looks when you come back to it.
+  document.addEventListener('visibilitychange', () => { if (document.hidden || Date.now() - asked < 60000) return; asked = Date.now(); sw.getRegistration().then(r => r?.update()).catch(() => {}); });
+}
+function reopen() {
+  const inUse = !document.hidden && (main.matches('.play') || $('dialog[open]') || ex.ui.q || performance.now() - touched < 1200);
+  if (!ready || off.state.on || inUse) return void setTimeout(reopen, 500);
+  here().y = scrollY; keep(); location.reload();
+}
+
 /* ---------- start ---------- */
+if (/^\?app-/.test(location.search)) history.replaceState(history.state, '', location.pathname + location.hash); // left there by sw.js
 try {
   await load(); ready = true; pr.check(); paint(true, here().y || 0);
   document.fonts?.ready.then(() => fitAll());
-  if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (sw) sw.register('sw.js').catch(() => {});
   off.setup().then(() => { if (!navigator.onLine) signal(); off.offerOnce(); }).catch(() => {});
 } catch (e) {
   console.error(e);

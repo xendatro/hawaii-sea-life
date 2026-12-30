@@ -1,5 +1,5 @@
 // Made by pipeline/build.mjs from pipeline/sw.template.js. Keeps the whole app on the device.
-const VERSION = 'app-faf429cfa2', FILES = ["css/style.css","data/animals.json","fonts/archivo-ext.woff2","fonts/archivo.woff2","fonts/figtree-ext.woff2","fonts/figtree-italic-ext.woff2","fonts/figtree-italic.woff2","fonts/figtree.woff2","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-512.png","./","js/data.js","js/explore.js","js/main.js","js/offline.js","js/practice.js","js/ui.js","manifest.webmanifest"];
+const VERSION = 'app-91d869838d', FILES = ["css/style.css","data/animals.json","fonts/archivo-ext.woff2","fonts/archivo.woff2","fonts/figtree-ext.woff2","fonts/figtree-italic-ext.woff2","fonts/figtree-italic.woff2","fonts/figtree.woff2","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-512.png","./","js/data.js","js/explore.js","js/main.js","js/offline.js","js/practice.js","js/ui.js","manifest.webmanifest"];
 self.addEventListener('install', e => e.waitUntil(install()));
 async function install() {
   const c = await caches.open(VERSION);
@@ -17,7 +17,16 @@ async function keepComplete(c) {
     await Promise.all(Array.from({ length: 6 }, async () => { while (todo.length) await photos.add(todo.pop()); }));
   }
 }
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('app-') && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+// An open app reopens itself when this takes over (see main.js). The first two versions couldn't, so for those it's done from here.
+const FIRST = ['app-338199040d', 'app-faf429cfa2'];
+self.addEventListener('activate', e => e.waitUntil(takeOver()));
+async function takeOver() {
+  const old = (await caches.keys()).filter(k => k.startsWith('app-') && k !== VERSION);
+  await Promise.all(old.map(k => caches.delete(k))); await self.clients.claim();
+  if (!old.some(k => FIRST.includes(k))) return;
+  // Not waited for: the page can't load again until this has finished. The version in the address makes it a real reload, even on the same screen.
+  for (const c of await self.clients.matchAll({ type: 'window' })) c.navigate?.(new URL(`./?${VERSION}${new URL(c.url).hash}`, self.registration.scope).href).catch(() => {});
+}
 self.addEventListener('fetch', e => {
   const { request: r } = e, url = new URL(r.url);
   if (r.method !== 'GET' || url.origin !== location.origin) return;
