@@ -7,7 +7,7 @@ export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 export const wide = () => innerWidth >= 900 && innerHeight > 500; // same as the wide block in style.css
 export const dot = t => esc(t) + (/[.!?]$/.test(t) ? '' : '.');
 // A second tap right after the screen changed is a slip, not a choice.
-export const quiet = { until: 0, start: () => { quiet.until = performance.now() + 300; }, get on() { return performance.now() < quiet.until; } };
+export const quiet = { until: 0, start: () => { quiet.until = performance.now() + 300; }, blocks: e => e.timeStamp < quiet.until }; // when the tap was made, not when a slow phone got to it
 export const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const count = (n, one, many) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 export const an = n => (/^[ʻ']?[aeiouāēīōū]/i.test(n) ? 'an' : 'a');
@@ -15,7 +15,7 @@ export const an = n => (/^[ʻ']?[aeiouāēīōū]/i.test(n) ? 'an' : 'a');
 const ic = d => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 export const icon = {
   back: ic('M14.500 5l-7 7 7 7'), go: ic('M9.500 5l7 7-7 7'), x: ic('M5.500 5.500l13 13M18.500 5.500l-13 13'), ok: ic('M4.500 12.500l5 5 10-11'),
-  find: ic('M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.500 15.500L21 21'),
+  out: ic('M8 16L17 7M9.500 7H17v7.500'), find: ic('M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.500 15.500L21 21'),
   down: ic('M12 4v11M7 10.500l5 5 5-5M4.500 20h15'), warn: ic('M12 3.500L22 20.500H2zM12 10v5M12 17.800v.01'),
   eye: ic('M2 12c2.700-4.300 6-6.500 10-6.500s7.300 2.200 10 6.500c-2.700 4.300-6 6.500-10 6.500S4.700 16.300 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'),
   isle: ic('M2.500 19.500h19M5 19.500c1.500-4.500 4-7 7-7s5.500 2.500 7 7M12 12.500c0-3 .500-5 1.500-7M13.500 5.500c-2-1.500-4-1.500-6 0M13.500 5.500c2-1.500 4-1 5.500 1'),
@@ -52,7 +52,7 @@ function splitLines(words, k) { // the split into k lines whose longest line is 
 }
 export function fitName(el) {
   const box = $('.lines', el), W = el.clientWidth, isWide = wide(); if (!W) return;
-  const n = el.dataset.n, ws = n.replace(/ & /g, ' &\u00a0').split(' '), max = +(isWide ? el.dataset.wide : el.dataset.max);
+  const n = el.dataset.n, ws = n.replace(/ & /g, ' &\u00a0').split(' '), max = +(isWide ? el.dataset.wide : el.dataset.max) * (innerHeight <= 500 && el.closest('.chosen') ? 0.66 : 1);
   const want = isWide ? (n.length > 26 ? 2 : 1) : n.length <= 11 ? 1 : n.length <= 26 ? 2 : 3;
   const lines = splitLines(ws, Math.min(want, ws.length));
   box.innerHTML = lines.map(t => `<span>${esc(t)}</span>`).join('');
@@ -84,5 +84,9 @@ export function depthFigure(a) {
   return `<section class="depth"><h2>How deep</h2><p class="fig">${depthWords(a)}</p>${say ? `<p class="say">${esc(say)}</p>` : ''}
 <div class="sea" style="height:${H}px" aria-hidden="true">${bands}<span class="range" style="top:${pct(top)};height:${pct(bot - top)}"></span><span class="range usual" style="top:${pct(useTop)};height:${pct(useBot - useTop)}">${useBot - useTop > 46 ? `<i>${(u ? u[0] : lo) || 'Surface'}${(u ? u[0] : lo) ? ' ft' : ''}</i>` : ''}${useBot - useTop > 24 ? `<i>${n(u ? u[1] : hi)} ft</i>` : ''}</span></div></section>`;
 }
-export const dangerBlock = (a, short = false) => a.danger ? `<section class="danger ${a.danger.level}"><h2>${icon.warn}<span>${esc(a.danger.title)}</span></h2>${short ? '' : `<p>${esc(a.danger.text)}</p>`}</section>` : '';
+// Where a fact came from, as links right after it.
+export const refs = src => (src?.length ? `<span class="refs">${src.map(([name, url]) => `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(name).replace(/(\S+)$/, `<span class="nw">$1${icon.out}</span>`)}</a>`).join('')}</span>` : '');
+const LEVELS = ['Rare', 'Uncommon', 'Common', 'Very common'];
+export const howCommon = a => { if (!a.common) return ''; const n = LEVELS.indexOf(a.common.level) + 1; return `<p class="often"><span aria-hidden="true">${LEVELS.map((_, k) => `<i class="${k < n ? 'on' : ''}"></i>`).join('')}</span><b>${a.common.level}</b> ${esc(a.common.note || 'in Hawaii')}</p>`; };
+export const dangerBlock = (a, short = false) => a.danger ? `<section class="danger ${a.danger.level}"><h2>${icon.warn}<span>${esc(a.danger.title)}</span></h2>${short ? '' : `<p>${esc(a.danger.text)}</p>${refs(a.danger.src)}`}</section>` : '';
 export const groupOf = a => groupById[a.group];

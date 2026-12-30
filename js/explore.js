@@ -1,6 +1,6 @@
 // Home, search, the lists (group, family, place) and the animal card.
-import { animals, groups, animalById, familyById, groupById, getSet, quickSets, placeSets, search, plain } from './data.js';
-import { $, $$, icon, esc, count, tint, thumb, whole, animalTile, animalRow, bar, bigName, depthFigure, dangerBlock, thumbUrl, dot } from './ui.js';
+import { animals, groups, animalById, familyById, groupById, getSet, mixId, quickSets, placeSets, search, plain } from './data.js';
+import { $, $$, icon, esc, count, tint, thumb, whole, animalTile, animalRow, bar, bigName, depthFigure, dangerBlock, thumbUrl, dot, refs, howCommon } from './ui.js';
 import { offlineLabel } from './offline.js';
 
 export const ui = { q: '' };
@@ -20,7 +20,7 @@ export function browse() {
   return `<nav class="quick" aria-label="Good places to start">${q.map(s => `<a href="#/s/${s.id}" class="${s.id}">${ic[s.id]}<span>${s.name}</span></a>`).join('')}</nav>
 <section aria-label="By kind" class="kinds">${groups.map((g, k) => `<a class="kind field ${k ? '' : 'first'}" href="#/g/${g.id}" style="${tint(g.color)}"><span class="tx"><b>${esc(g.name)}</b><small>${g.has.length}</small></span>${thumb(animalById[g.cover], 'fetchpriority="high"').replace('loading="lazy" ', '')}</a>`).join('')}</section>
 <section class="places"><h2>By place</h2><div>${placeSets().map(p => `<a class="place field" href="#/s/${p.id}" style="${tint(p.color)}">${thumb(p.cover)}<span class="tx"><b>${p.name}</b><small>${p.has.length}</small></span></a>`).join('')}</div></section>
-<footer class="about"><p>Every card lists where its facts came from, and every photo names the person who took it. “Most seen” is based on sightings people logged in Hawaii on iNaturalist.</p></footer>`;
+<footer class="about"><p>Every fact links to its source. Common, uncommon and rare describe Hawaiian waters and come from local guides and scientists or, where they do not say, from the number of sightings logged in Hawaii on iNaturalist. “Most seen” uses the same sightings.</p><p>Photos are cropped to show the animal. The name under each one links to the original.</p></footer>`;
 }
 
 /* ---------- search ---------- */
@@ -40,6 +40,7 @@ export function results(q) {
 
 /* ---------- lists ---------- */
 const doors = id => `<div class="doors"><button data-practice="quiz" data-set="${id}">${icon.quiz}<span>Quiz me on these</span></button><button data-practice="cards" data-set="${id}">${icon.cards}<span>Flashcards</span></button></div>`;
+const partDoors = (id, name = getSet(id).name) => `<div class="mini"><button data-practice="quiz" data-set="${id}" aria-label="Quiz me on ${esc(name)}">${icon.quiz}<span>Quiz</span></button><button data-practice="cards" data-set="${id}" aria-label="Flashcards: ${esc(name)}">${icon.cards}<span>Flashcards</span></button></div>`;
 const listHead = (s, sub, back, trail) => `<header class="head field" style="${tint(s.color)}">${bar(back, { trail })}<div class="ti">${bigName(s.name, 72, 124)}<p>${sub}</p></div>${doors(s.id)}</header>`;
 const crumb = (...parts) => parts.length < 2 ? '' : `<nav class="trail" aria-label="Where you are">${parts.map(([href, label]) => `<a href="${href}">${esc(label)}</a>`).join(icon.go)}</nav>`;
 
@@ -67,7 +68,7 @@ export function place(id, back) {
   const parts = [['worst', 'The dangerous ones', worst, s.color], ...order.map(g => [g.id, g.name, rest.filter(a => a.group === g.id), g.color])].filter(p => p[2].length);
   const n = count(s.has.length, 'animal', 'animals'), long = s.has.length > PAGE && parts.length > 1;
   const body = long
-    ? `<nav class="jump" aria-label="Jump to">${parts.map(([k, name, h, c]) => `<button data-jump="${k}"><i class="dot" style="background:${c[0]}"></i><b>${esc(name)}</b><small>${h.length}</small></button>`).join('')}</nav>${parts.map(([k, name, h]) => `<section class="part" id="part-${k}"><h2>${esc(name)} <small>${h.length}</small></h2><div class="quilt">${h.map(a => tile(a, false)).join('')}</div></section>`).join('')}`
+    ? `<nav class="jump" aria-label="Jump to">${parts.map(([k, name, h, c]) => `<button data-jump="${k}"><i class="dot" style="background:${c[0]}"></i><b>${esc(name)}</b><small>${h.length}</small></button>`).join('')}</nav>${parts.map(([k, name, h]) => `<section class="part" id="part-${k}"><header><h2>${esc(name)} <small>${h.length}</small></h2>${risky || h.length < 2 ? '' : partDoors(mixId(id, k))}</header><div class="quilt">${h.map(a => tile(a, false)).join('')}</div></section>`).join('')}`
     : `<div class="quilt">${s.has.map((a, k) => tile(a, k === 0)).join('')}</div>`;
   const how = !long ? `${n}, most seen first.` : risky ? `${n}, the dangerous ones first.` : `${n} by kind, most seen first in each.`;
   return { label: s.name, tab: 'explore', cls: 'list', theme: s.color, html: `${listHead(s, `${how} ${esc(s.say)}`, back('#/', 'Explore'), crumb(['#/', 'Explore']))}${body}` };
@@ -76,7 +77,7 @@ export function place(id, back) {
 /* ---------- the animal card ---------- */
 const LIC = { cc0: 'CC0', 'cc-by': 'CC BY', 'cc-by-nc': 'CC BY-NC', 'cc-by-sa': 'CC BY-SA', 'cc-by-nc-sa': 'CC BY-NC-SA', pd: 'Public domain' };
 const credit = p => `${esc(p.by)}, ${LIC[p.lic] || esc(p.lic)}`;
-const NATIVE = { 'only-hawaii': ['Only in Hawaii', 'Found nowhere else on earth'], 'almost-only': ['Almost only in Hawaii', 'Found almost nowhere else on earth'], unsure: ['Maybe native', 'Nobody is sure how it got here'], native: ['Native', 'Lives in Hawaii and other places too'], introduced: ['Brought here', 'Not from Hawaii originally'] };
+const NATIVE = { 'only-hawaii': ['Only in Hawaii', 'Found nowhere else on earth'], 'almost-only': ['Almost only in Hawaii', 'Found almost nowhere else on earth'], 'nests-only': ['Nests only in Hawaii', 'Feeds far out over the Pacific'], unsure: ['Possibly native', 'How it reached Hawaii is not known'], native: ['Native', 'Also lives in other parts of the world'], introduced: ['Introduced', 'Brought to Hawaii by people'] };
 
 const near = (p, r) => Math.max(p.w / p.h / r, r / (p.w / p.h)) < 1.2;
 export function animal(id, back) {
@@ -92,23 +93,23 @@ export function animal(id, back) {
     label: a.name, tab: 'explore', cls: 'card', theme: a.color, after: cardReady, html: `
 <div class="field cbar" style="${tint(a.color)}">${bar(back(...parent), { title: a.name, trail })}</div>
 <div class="field chead" style="${tint(a.color)}">
-  <section class="photos" aria-label="Photos"><div class="strip n${a.photos.length}" style="--r0:${r0.toFixed(4)}">${a.photos.map((p, k) => `<figure>${whole(a, p, `${a.name}${p.note ? ', ' + p.note.toLowerCase() : ''}, photo ${k + 1} of ${a.photos.length}`, k === 0, near(p, r0) ? 'cover' : '', k ? '' : thumbUrl(a))}<figcaption>${p.note ? `<b>${esc(p.note)}.</b> ` : ''}${credit(p)}</figcaption></figure>`).join('')}</div>
+  <section class="photos" aria-label="Photos"><div class="strip n${a.photos.length}" style="--r0:${r0.toFixed(4)}">${a.photos.map((p, k) => `<figure>${whole(a, p, `${a.name}${p.note ? ', ' + p.note.toLowerCase() : ''}, photo ${k + 1} of ${a.photos.length}`, k === 0, near(p, r0) ? 'cover' : '', k ? '' : thumbUrl(a))}<figcaption>${p.note ? `<b>${esc(p.note)}.</b> ` : ''}<a href="${esc(p.url)}" target="_blank" rel="noopener">${credit(p)}</a></figcaption></figure>`).join('')}</div>
   ${a.photos.length > 1 ? `<div class="dots">${a.photos.map((p, k) => `<button data-dot="${k}" aria-label="Photo ${k + 1}" ${k ? '' : 'aria-current="true"'}></button>`).join('')}</div>` : ''}</section>
-  <div class="names">${bigName(a.name, 60, 112)}<p>${a.hawaiian ? `<b lang="haw">${esc(a.hawaiian)}</b>` : ''}<i>${esc(a.sci)}</i></p>${also.length ? `<p class="also">Also called ${esc(also.join(', '))}</p>` : ''}</div>
+  <div class="names">${bigName(a.name, 60, 112)}<p>${a.hawaiian ? `<b lang="haw">${esc(a.hawaiian)}</b>` : ''}<i>${esc(a.sci)}</i></p>${also.length ? `<p class="also">Also called ${esc(also.join(', '))}</p>` : ''}${howCommon(a)}</div>
 </div>
 <div class="cbody">
-  <div class="c1">
+  <div class="c0">
     ${dangerBlock(a)}
     <section class="spot"><h2>How to tell</h2><p>${esc(a.spot)}</p></section>
-    <section class="good"><h2>Good to know</h2>${a.facts.map(t => `<p>${esc(t)}</p>`).join('')}</section>
-    ${a.eating ? `<section class="good"><h2>If you eat it</h2><p><b>${esc(a.eating.title)}.</b> ${esc(a.eating.text)}</p></section>` : ''}
-    ${a.mix.length ? `<section class="mix"><h2>Easy to mix up with</h2>${a.mix.map(m => { const o = animalById[m.id]; return `<a class="pair" href="#/a/${o.id}" data-morph="${o.id}"><span class="two"><span>${thumb(a)}<small>This one</small></span><span>${thumb(o)}<small>${esc(o.name)}</small></span></span><span class="how">${dot(m.how)}${icon.go}</span></a>`; }).join('')}</section>` : ''}
   </div>
   <div class="c2">
     <dl class="facts"><div><dt>Size</dt><dd>${esc(a.size.text)}</dd></div>${out ? `<div><dt>Active</dt><dd class="out">${out[0]}<span>${out[1]}</span></dd></div>${eats}${home}` : home + eats.replace('<div>', '<div class="full">')}<div class="full"><dt>Where to look</dt><dd>${esc(a.home)}</dd><dd class="tags">${placeSets().filter(p => a.where.includes(p.id)).map(p => `<a class="field" style="${tint(p.color)}" href="#/s/${p.id}">${p.name}</a>`).join('')}</dd></div></dl>
     ${depthFigure(a)}
-    <section class="src"><h2>Where this comes from</h2><ul>${a.sources.map(s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a></li>`).join('')}</ul>
-    <h2>Photos</h2><ul>${a.photos.map((p, k) => `<li><a href="${esc(p.url)}" target="_blank" rel="noopener">${k + 1}. ${credit(p)}</a></li>`).join('')}</ul><p>Photos are cropped to show the animal.</p></section>
+  </div>
+  <div class="c1">
+    <section class="good"><h2>Good to know</h2>${a.facts.map(f => `<div>${f.topic ? `<h3>${esc(f.topic)}</h3>` : ''}<p>${esc(f.text)}</p>${refs(f.src)}</div>`).join('')}</section>
+    ${a.eating ? `<section class="good"><h2>Food safety</h2><div><h3>${esc(a.eating.title)}</h3><p>${esc(a.eating.text)}</p>${refs(a.eating.src)}</div></section>` : ''}
+    ${a.mix.length ? `<section class="mix"><h2>Similar to</h2>${a.mix.map(m => { const o = animalById[m.id]; return `<a class="pair" href="#/a/${o.id}" data-morph="${o.id}"><span class="two"><span>${thumb(a)}<small>This one</small></span><span>${thumb(o)}<small>${esc(o.name)}</small></span></span><span class="how">${dot(m.how)}${icon.go}</span></a>`; }).join('')}</section>` : ''}
   </div>
 </div>
 <nav class="next" aria-label="Next animal"><a class="row field" href="#/a/${next.id}" style="${tint(next.color)}" data-replace data-morph="${next.id}"><span class="tx"><small>Next in ${esc(kin === f.has ? f.name : g.name)}</small><b>${esc(next.name)}</b></span>${thumb(next)}</a></nav>` };

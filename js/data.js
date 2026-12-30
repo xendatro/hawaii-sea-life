@@ -9,17 +9,17 @@ export const store = { // the prefix keeps these apart from other sites on the s
 
 // Places keep one color everywhere in the app.
 const PLACES = [
-  { id: 'tidepool', name: 'Tide pools', cover: 'left-handed-hermit-crab', color: ['#B7D79C', '#152208'], say: 'Go at low tide, walk on bare rock, and give each pool a full minute. Things come out once you stop moving.' },
-  { id: 'shore', name: 'Rocks and beach', cover: 'aama-crab', color: ['#D9C6A5', '#231A0A'], say: 'Up out of the water, on wet rock and sand. Watch the waves as much as the animals.' },
-  { id: 'reef', name: 'Reef', cover: 'raccoon-butterflyfish', color: ['#8FCDEB', '#04202E'], say: 'Where you’ll spend most of your time with a mask on.' },
-  { id: 'sand', name: 'Sand', color: ['#F3DC96', '#221A03'], say: 'Looks empty until something moves. Check for eyes, bumps and drag marks.' },
-  { id: 'openwater', name: 'Open water', cover: 'spinner-dolphin', color: ['#1B4FA3', '#FFFFFF'], say: 'Off the reef edge and out in the blue: bait balls, the things that chase them, and big slow visitors.' },
-  { id: 'night', name: 'Out at night', cover: 'green-spiny-lobster', color: ['#23264A', '#E9EBFF'], say: 'Mostly hidden in the day. Bring a light, or look deep under ledges.' },
+  { id: 'tidepool', name: 'Tide pools', cover: 'left-handed-hermit-crab', at: 'in tide pools', color: ['#B7D79C', '#152208'], say: 'Best visited at low tide. Walk on bare rock, and watch each pool for a full minute, since most animals come out only when nothing is moving.' },
+  { id: 'shore', name: 'Rocks and beach', cover: 'aama-crab', at: 'on the shore', color: ['#D9C6A5', '#231A0A'], say: 'Animals found out of the water, on wet rock and sand. Keep an eye on the waves.' },
+  { id: 'reef', name: 'Reef', cover: 'raccoon-butterflyfish', at: 'on the reef', color: ['#8FCDEB', '#04202E'], say: 'Coral and rock in shallow water, where most snorkeling and diving takes place.' },
+  { id: 'sand', name: 'Sand', at: 'on the sand', color: ['#F3DC96', '#221A03'], say: 'Many of these animals lie buried, with only eyes, a bump or a trail showing.' },
+  { id: 'openwater', name: 'Open water', cover: 'spinner-dolphin', at: 'in open water', color: ['#1B4FA3', '#FFFFFF'], say: 'Beyond the reef edge: schools of small fish, the hunters that follow them, and large visitors such as whales and manta rays.' },
+  { id: 'night', name: 'Out at night', cover: 'green-spiny-lobster', at: 'out at night', color: ['#23264A', '#E9EBFF'], say: 'Mostly hidden by day, deep under ledges and in holes. A light is needed to see them after dark.' },
 ];
 const QUICK = [
-  { id: 'top50', name: '50 most seen', color: ['#FFD400', '#1B1600'], say: 'The fifty animals people report most in Hawaii, birds left out. If you only learn one set, learn this one.' },
-  { id: 'only', name: 'Only in Hawaii', color: ['#F39A2B', '#241200'], say: 'These live here and nowhere else on earth, or almost nowhere.' },
-  { id: 'careful', name: 'Be careful', color: ['#C4162C', '#FFFFFF'], say: 'They can sting, bite, cut or make you sick. Look all you want, just don’t touch, and watch where you put your hands and feet.' },
+  { id: 'top50', name: '50 most seen', color: ['#FFD400', '#1B1600'], say: 'The fifty animals reported most often in Hawaii, not counting birds.' },
+  { id: 'only', name: 'Only in Hawaii', color: ['#F39A2B', '#241200'], say: 'Animals found nowhere else on earth, or almost nowhere else.' },
+  { id: 'careful', name: 'Be careful', color: ['#C4162C', '#FFFFFF'], say: 'These can sting, bite, cut or cause illness. Do not touch them, and take care where you place your hands and feet.' },
 ];
 
 export async function load() {
@@ -35,10 +35,10 @@ export async function load() {
   const add = (s, has) => { setById[s.id] = { ...s, has, cover: has.find(a => a.id === s.cover) || has[0] }; };
   add(QUICK[0], animals.filter(a => a.group !== 'birds').slice(0, 50));
   add({ id: 'all', name: 'Everything', color: ['#14171A', '#FFFFFF'], say: '' }, animals);
-  add(QUICK[1], animals.filter(a => a.native === 'only-hawaii' || a.native === 'almost-only'));
+  add(QUICK[1], animals.filter(a => ['only-hawaii', 'almost-only', 'nests-only'].includes(a.native)));
   add(QUICK[2], animals.filter(a => a.danger));
-  for (const p of PLACES) add(p, animals.filter(a => a.where.includes(p.id)));
-  for (const g of groups) add({ id: g.id, name: g.name, color: g.color, say: g.say, kind: 'group' }, g.has);
+  for (const p of PLACES) add({ ...p, kind: 'place', place: p.id }, animals.filter(a => a.where.includes(p.id)));
+  for (const g of groups) add({ id: g.id, name: g.name, color: g.color, say: g.say, kind: 'group', only: g.id }, g.has);
   for (const f of families) add({ id: f.id, name: f.name, color: groupById[f.group].color, say: f.say, kind: 'family' }, f.has);
   return d;
 }
@@ -53,11 +53,53 @@ export function markAnswer(id, right) {
   store.set('missed', m.slice(0, 200));
 }
 export function getSet(id) {
+  if (id.includes('+')) return narrowed(id);
   if (id === 'missed') {
     const has = missedIds().map(i => animalById[i]);
     return has.length ? { id, name: 'Ones you missed', color: ['#E6E0F5', '#1D1433'], say: '', has, cover: has[0] } : setById.top50;
   }
   return setById[id] || setById.top50;
+}
+
+/* ---------- one kind in one place ---------- */
+// Any set can be narrowed to a kind of animal, a place, or both. The id says how: "tidepool+fish", "top50+fish+reef".
+export const mixId = (base, kind, place) => [base, kind, place].filter(Boolean).join('+');
+function narrowed(id) {
+  const [b, ...more] = id.split('+'), base = getSet(b), isKind = base.kind === 'group' || base.kind === 'family';
+  const kind = isKind ? null : groupById[more.find(x => groupById[x])], place = base.kind === 'place' ? null : setById[more.find(x => setById[x]?.kind === 'place')];
+  const fits = a => (!kind || a.group === kind.id) && (!place || a.where.includes(place.id));
+  // "50 most seen" plus fish means the 50 most seen fish, not whichever fish made the 50
+  const has = base.id === 'top50' ? animals.filter(a => fits(a) && (kind || a.group !== 'birds')).slice(0, 50) : base.has.filter(fits);
+  if (!has.length || !(kind || place)) return base;
+  return { ...base, id: mixId(base.id, kind?.id, place?.id), base: base.id, only: kind?.id || base.only, place: place?.id || base.place, name: mixName(base, kind, place, has.length), has, cover: [base.cover, kind && setById[kind.id].cover, place?.cover].find(a => has.includes(a)) || has[0] };
+}
+function mixName(base, kind, place, n) {
+  const what = kind?.name, low = what?.toLowerCase(), at = place?.at, join = (...t) => t.filter(Boolean).join(' ');
+  if (base.id === 'top50' && n === 50) return join('50 most seen', low, at);
+  if (base.id === 'top50' && !what) return `Most seen ${at}`; // fewer than 50 there, birds still left out
+  if (base.id === 'only') return [what ? `${what} found only in Hawaii` : base.name, at].filter(Boolean).join(', ');
+  if (base.id === 'careful') return what ? join(what, 'to watch out for', at?.replace('out at', 'at')) : `Be careful ${at}`;
+  if (base.id === 'missed') return [join(what || 'Ones', 'you missed'), at].filter(Boolean).join(', ');
+  if (base.kind === 'place') return `${what} ${base.at}`;
+  if (base.kind) return `${base.name} ${at}`;
+  return what ? join(what, at) : place.name;
+}
+// The id of a set with its kind or place changed. In "Fish in tide pools" either half can be swapped for another.
+export function swapped(s, dim, x) {
+  const b = getSet(s.base || s.id), kind = dim === 'kind' ? x : s.only, place = dim === 'place' ? x : s.place;
+  if (b.kind !== 'place' && b.kind !== 'group') return mixId(b.id, kind, place);
+  return (b.kind === 'place' ? mixId(place, kind) : mixId(kind, place)) || 'all';
+}
+// What a set can be narrowed to, leaving out anything with fewer than two animals. Small sets aren't worth splitting.
+export function choices(s, dim) {
+  const b = getSet(s.base || s.id), isKind = dim === 'kind', now = isKind ? s.only : s.place;
+  if (isKind ? b.kind === 'family' || (b.kind === 'group' && !s.base) : b.kind === 'place' && !s.base) return [];
+  const mix = x => getSet(swapped(s, dim, x)), all = mix('');
+  const list = (isKind ? groups : PLACES).map(x => ({ id: x.id, name: x.name, set: mix(x.id) })).filter(o => o.set.id === swapped(s, dim, o.id) && (o.set.has.length > 1 || o.id === now));
+  if (!now && (b.has.length < 10 || list.length < 2)) return [];
+  const out = [{ id: '', name: isKind ? 'Any kind' : 'Anywhere', set: all }, ...list], used = new Set();
+  for (const o of out) { const own = o.id ? setById[o.id].cover : all.cover; o.face = [own, ...o.set.has].find(a => a && o.set.has.includes(a) && !used.has(a)) || o.set.cover; used.add(o.face); } // a different photo on each row
+  return out;
 }
 
 /* ---------- search ---------- */

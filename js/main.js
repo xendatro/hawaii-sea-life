@@ -25,10 +25,11 @@ function view() {
     : a === 'cards' ? (b === 'play' ? pr.cards() : b === 'done' ? pr.cardsDone() : null) || pr.setup('cards') : null;
   return v || ex.home();
 }
-let shown = '';
+let shown = '', ready = false;
 // Where you were in Explore, so its tab brings you back there from the quiz or the flashcards.
 const spot = { hash: '#/', y: 0 }; let returning = false;
 function paint(top = true, y = 0) {
+  if (!ready) return; // a tab tapped before the animals have loaded; it's drawn as soon as they have
   const v = view(); shown = location.hash; here().hash = location.hash || '#/'; here().label = v.label; keep(); if (v.tab === 'explore') Object.assign(spot, { hash: location.hash || '#/', y });
   const f = document.activeElement?.dataset, at = f?.num ? `[data-num="${f.num}"]` : f?.pick ? `[data-pick="${f.pick}"]` : '';
   last = ''; main.className = v.cls; main.innerHTML = v.html; main.style.cssText = v.theme ? `--f:${v.theme[0]};--i:${v.theme[1]}` : '';
@@ -92,7 +93,7 @@ function next() { const r = pr.nextQuestion(); if (!r) return; quiet.start(); if
 
 document.addEventListener('click', e => {
   if (e.defaultPrevented) return;
-  if (e.detail > 0 && quiet.on) return e.preventDefault();
+  if (e.detail > 0 && quiet.blocks(e)) return e.preventDefault();
   const c = s => e.target.closest(s), plainClick = !(e.metaKey || e.ctrlKey || e.shiftKey || e.button); let b;
   if ((b = c('a[data-find]')) && plainClick) { e.preventDefault(); return openSearch(); }
   if ((b = c('a[data-back]')) && plainClick) { e.preventDefault(); if (here().fresh) { returning = true; spot.y = 0; return swap(b.getAttribute('href')); } return trail.i > 0 && trail.list[trail.i - 1]?.label ? history.back() : swap(b.getAttribute('href')); }
@@ -106,10 +107,14 @@ document.addEventListener('click', e => {
   if ((b = c('a[data-morph]'))) tapped = b;
   if (c('[data-offline]')) return void off.openOffline();
   if ((b = c('[data-clear]')) && main.contains(b)) { const q = $('#q'); q.value = ''; typed(''); return q.focus(); }
-  if ((b = c('[data-jump]'))) return $(`#part-${b.dataset.jump}`).scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' });
+  if ((b = c('[data-jump]'))) { const s = $(`#part-${b.dataset.jump}`); s.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }); s.tabIndex = -1; return s.focus({ preventScroll: true }); }
   if ((b = c('[data-dot]'))) { const s = $('.strip'), f = $$('figure', s); return s.scrollTo({ left: f[b.dataset.dot].offsetLeft - f[0].offsetLeft, behavior: calm() ? 'auto' : 'smooth' }); }
   if ((b = c('[data-practice]'))) return rerun(b.dataset.practice, b.dataset.set);
   if ((b = c('[data-pick]'))) { pr.choose(b.dataset.pick); paint(false); return scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); }
+  if ((b = c('[data-narrow]'))) { const dim = b.dataset.narrow; return pr.narrowSheet(dim, keyed => {
+    paint(false); if (keyed) $('dialog.narrow')?.addEventListener('close', () => $(`[data-narrow="${dim}"]`, main)?.focus({ preventScroll: true }));
+    if (!calm()) for (const x of $$('.chosen > .name, .faces', main)) x.animate([{ transform: 'translateY(12px)', opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }); }
   if (c('[data-families]')) return pr.familySheet(id => { pr.choose(id); paint(); });
   if ((b = c('[data-num]'))) { pr.setNum(b.dataset.num === 'all' ? 'all' : +b.dataset.num); return paint(false); }
   if ((b = c('[data-start]'))) return rerun(b.dataset.start);
@@ -146,7 +151,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { co
 
 /* ---------- start ---------- */
 try {
-  await load(); pr.check(); paint(true, here().y || 0);
+  await load(); ready = true; pr.check(); paint(true, here().y || 0);
   document.fonts?.ready.then(() => fitAll());
   if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
   off.setup().then(() => { if (!navigator.onLine) signal(); off.offerOnce(); }).catch(() => {});

@@ -1,6 +1,6 @@
 // Choosing a set, the quiz, and flashcards.
-import { animals, animalById, familyById, groups, families, getSet, quickSets, placeSets, setById, missedIds, markAnswer, shuffle, store, search } from './data.js';
-import { $, $$, icon, esc, count, tint, thumb, whole, animalRow, bigName, depthWords, dangerBlock, calm, an, thumbUrl, wide, dot, quiet } from './ui.js';
+import { animals, animalById, familyById, groups, families, getSet, quickSets, placeSets, setById, choices, swapped, missedIds, markAnswer, shuffle, store, search } from './data.js';
+import { $, $$, icon, esc, count, tint, thumb, whole, animalRow, bigName, depthWords, dangerBlock, calm, an, howCommon, thumbUrl, wide, dot, quiet } from './ui.js';
 import { saved } from './offline.js';
 
 const say = { quiz: { verb: 'Quiz', noun: ['question', 'questions'], how: 'You get a photo and four names. Pick one.' }, cards: { verb: 'Flashcards', noun: ['card', 'cards'], how: 'See the photo, name it, flip the card.' } };
@@ -13,29 +13,38 @@ export function check() { for (const k of ['quiz', 'cards']) { run[k] = store.ge
 
 export function choose(id) { if (id !== prefs.set && prefs.num === 'all') prefs.num = 10; prefs.set = id; savePrefs(); }
 const howMany = n => (prefs.num === 'all' || prefs.num >= n ? 'all' : prefs.num);
+// Narrow the chosen set to one kind or one place. "All" only carries over when the set gets smaller.
+export function narrow(dim, id) {
+  const s = getSet(prefs.set), to = getSet(swapped(s, dim, id));
+  if (prefs.num === 'all' && to.has.length > s.has.length) prefs.num = 10; prefs.set = to.id; savePrefs();
+}
 export function setNum(n) { prefs.num = n; savePrefs(); }
+const runName = r => r.name || getSet(r.set).name; // "Ones you missed" empties as you go, so the name is kept with the quiz
 const doneSoFar = k => (run[k] && !run[k].done ? run[k].items.filter(x => (k === 'quiz' ? x.pick : x.r != null)).length : 0);
 // With no signal, only the photos already on this device can be asked about.
 const usable = s => s.has.filter(a => quizPhotos(a).length);
 
 /* ---------- picking what to practice, shared by both ---------- */
 export function setup(kind) {
-  const s = getSet(prefs.set), n = usable(s).length, short = n < s.has.length, opts = [10, 20, 50].filter(x => x < n), all = 'all';
+  const s = getSet(prefs.set); if (s.id !== prefs.set) choose(s.id); // a set can run out, like the ones you missed
+  const n = usable(s).length, short = n < s.has.length, opts = [10, 20, 50].filter(x => x < n), all = 'all';
   const num = howMany(n), total = num === all ? n : num, w = say[kind], r = run[kind], cont = doneSoFar(kind) > 0;
-  const faces = [...new Set([s.cover, ...s.has])].slice(0, 5), isFam = s.kind === 'family';
-  const cell = x => `<button class="cell" data-pick="${x.id}" aria-pressed="${x.id === s.id}"><i class="dot" style="background:${x.color[0]}"></i><b>${esc(x.name)}</b><small>${x.has.length}</small></button>`;
+  const faces = [...new Set([s.cover, ...s.has])].slice(0, 5), isFam = s.kind === 'family', base = s.base || s.id, fam = isFam && setById[base];
+  const cell = x => `<button class="cell" data-pick="${x.id}" aria-pressed="${x.id === base}"><i class="dot" style="background:${x.color[0]}"></i><b>${esc(x.name)}</b><small>${x.has.length}</small></button>`;
+  const cut = [['kind', 'Kind', 'Any', s.only], ['place', 'Place', 'Anywhere', s.place]].filter(([d]) => choices(s, d).length);
   const missed = missedIds().length ? [getSet('missed')] : [];
   return {
     label: kind === 'quiz' ? 'Quiz' : 'Flashcards', tab: kind, cls: 'setup', theme: s.color, top: cont ? 'var(--ink)' : '', html: `
-${cont ? `<a class="slab keep" href="#/${kind}/play"><b>Keep going</b><span>${esc(getSet(r.set).name)}, ${r.i + 1} of ${r.items.length}</span>${icon.go}</a>` : ''}
+${cont ? `<a class="slab keep" href="#/${kind}/play"><b>Keep going</b><span>${esc(runName(r))}, ${r.i + 1}\u00a0of\u00a0${r.items.length}</span>${icon.go}</a>` : ''}
 <section class="chosen field" style="${tint(s.color)}"><p class="verb">${w.verb}</p>${bigName(s.name, 60, 100)}
 <div class="faces" aria-hidden="true">${faces.map(a => thumb(a)).join('')}</div>
+${cut.length ? `<div class="narrower">${cut.map(([d, label, none, now]) => `<button data-narrow="${d}"><span><small>${label}</small><b>${now ? esc(setById[now].name) : none}</b></span>${icon.go}</button>`).join('')}</div>` : ''}
 ${n ? `<div class="many" role="group" aria-label="How many"><span>How many</span>${[...opts, all].map(o => `<button data-num="${o}" aria-pressed="${o === num}">${o === all ? 'All ' + n : o}</button>`).join('')}</div>
 <button class="slab ${cont ? 'alt' : ''}" data-start="${kind}"><b>${cont ? 'Start a new one' : 'Start'}</b><span>${count(total, ...w.noun)}</span>${icon.go}</button>` : ''}${short ? `<p class="nosig">No signal right now, and ${n ? `only ${n} of these ${s.has.length} have` : 'none of these have'} a photo saved.</p>` : ''}</section>
 <p class="how">${w.how}</p>
 <section class="pick"><h2>Pick a set</h2><div class="cells">${[...missed, ...quickSets().slice(0, 1), setById.all, ...quickSets().slice(1)].map(cell).join('')}</div>
 <h2>By place</h2><div class="cells">${placeSets().map(cell).join('')}</div>
-<h2>By kind</h2><div class="cells">${groups.map(g => cell(setById[g.id])).join('')}<button class="cell" data-families aria-pressed="${isFam}"><b>${isFam ? esc(s.name) : 'Just one family'}</b>${isFam ? `<small>${s.has.length}</small>` : icon.go}</button></div></section>` };
+<h2>By kind</h2><div class="cells">${groups.map(g => cell(setById[g.id])).join('')}<button class="cell" data-families aria-pressed="${isFam}"><b>${fam ? esc(fam.name) : 'Just one family'}</b>${fam ? `<small>${fam.has.length}</small>` : icon.go}</button></div></section>` };
 }
 export function familySheet(done) {
   const d = document.createElement('dialog'); d.className = 'sheet';
@@ -44,11 +53,17 @@ export function familySheet(done) {
   $('input', d).addEventListener('input', e => { $('.sc', d).innerHTML = list(e.target.value); });
   openSheet(d, e => { const b = e.target.closest('[data-fam]'); if (b) { done(b.dataset.fam); return true; } });
 }
+export function narrowSheet(dim, done) {
+  const s = getSet(prefs.set), now = (dim === 'kind' ? s.only : s.place) || '', d = document.createElement('dialog'); d.className = 'sheet narrow';
+  d.innerHTML = `<header><h2>${dim === 'kind' ? 'Pick a kind' : 'Pick a place'}</h2><button class="shut" aria-label="Close">${icon.x}</button></header><div class="sc">${choices(s, dim).map(o => `<button data-to="${o.id}" aria-pressed="${o.id === now}">${thumb(o.face)}<b>${esc(o.name)}</b><small>${o.set.has.length}</small></button>`).join('')}</div>`;
+  openSheet(d, e => { const b = e.target.closest('[data-to]'); if (b) { narrow(dim, b.dataset.to); done(!e.detail); return true; } });
+}
 export function openSheet(d, onClick) {
-  document.body.append(d); d.showModal(); d.tabIndex = -1; d.focus({ preventScroll: true });
-  const close = () => { if (d.dataset.bye) return; d.dataset.bye = 1; const end = () => { d.close(); d.remove(); }; if (calm()) return end(); d.classList.add('bye'); setTimeout(end, 200); };
+  document.body.append(d); const h = $('h2', d); if (h) { h.id ||= 'st'; d.setAttribute('aria-labelledby', h.id); } else d.setAttribute('aria-label', 'Search');
+  quiet.start(); d.showModal(); d.tabIndex = -1; d.focus({ preventScroll: true }); $('[aria-pressed=true]', d)?.scrollIntoView({ block: 'center' });
+  const close = () => { if (d.dataset.bye) return; d.dataset.bye = 1; const end = () => { d.close(); d.remove(); quiet.start(); }; if (calm()) return end(); d.classList.add('bye'); setTimeout(end, 200); };
   d.addEventListener('cancel', e => { e.preventDefault(); close(); });
-  d.addEventListener('click', e => { if (e.target === d || e.target.closest('.shut') || onClick?.(e)) close(); });
+  d.addEventListener('click', e => { if (e.detail > 0 && quiet.blocks(e)) return; if (e.target === d || e.target.closest('.shut') || onClick?.(e)) close(); });
   return close;
 }
 
@@ -56,7 +71,7 @@ export function openSheet(d, onClick) {
 export function startOver(kind, go, keep) {
   const r = run[kind]; if (doneSoFar(kind) < 10) return go();
   const d = document.createElement('dialog'); d.className = 'sheet ask2';
-  d.innerHTML = `<header><h2>Finish the last one?</h2><button class="shut" aria-label="Close">${icon.x}</button></header><p>You’re on ${r.i + 1} of ${r.items.length} in ${esc(getSet(r.set).name)}. Starting a new one replaces it.</p><div class="pairbar"><button class="slab alt" data-new><b>Start new</b></button><button class="slab" data-keep><b>Keep going</b></button></div>`;
+  d.innerHTML = `<header><h2>Finish the last one?</h2><button class="shut" aria-label="Close">${icon.x}</button></header><p><b>${esc(runName(r))}</b>: you’re on ${r.i + 1}\u00a0of\u00a0${r.items.length}. Starting a new one replaces it.</p><div class="pairbar"><button class="slab alt" data-new><b>Start new</b></button><button class="slab" data-keep><b>Keep going</b></button></div>`;
   openSheet(d, e => { const n = e.target.closest('[data-new]'), k = e.target.closest('[data-keep]'); if (n) go(); if (k) keep(); return !!(n || k); });
 }
 
@@ -73,7 +88,7 @@ const pickPhoto = a => { const o = quizPhotos(a); return o[Math.floor(Math.rando
 export function startQuiz(ids) {
   const s = getSet(prefs.set), pool = ids ? ids.map(i => animalById[i]) : usable(s);
   const n = ids ? pool.length : prefs.num === 'all' ? pool.length : Math.min(prefs.num, pool.length);
-  run.quiz = { set: s.id, i: 0, items: shuffle(pool).slice(0, n).map(a => ({ id: a.id, p: pickPhoto(a) ?? 0, opts: options(a), pick: null })) };
+  run.quiz = { set: s.id, name: s.name, i: 0, items: shuffle(pool).slice(0, n).map(a => ({ id: a.id, p: pickPhoto(a) ?? 0, opts: options(a), pick: null })) };
   saveRun('quiz');
 }
 const progress = (items, i, ok) => {
@@ -140,12 +155,12 @@ function done(kind, k, n, line, marks, rows, left) {
 ${rows.length ? `<section class="missed"><h2>${q ? 'What you missed' : 'To go over'}</h2><div class="rows">${rows.join('')}</div></section>` : ''}
 <div class="pairbar"><a class="slab alt" href="#/${kind}"><b>${q ? 'New quiz' : 'New set'}</b></a>${left ? `<button class="slab" data-again="${kind}"><b>${q ? `Try ${thing} again` : `Go over ${thing}`}</b></button>` : `<a class="slab" href="#/${q ? 'cards' : 'quiz'}"><b>${q ? 'Flashcards' : 'Try a quiz'}</b></a>`}</div>` };
 }
-export function again(kind) { if (kind === 'quiz') startQuiz(run.quiz.items.filter(x => x.pick !== x.id).map(x => x.id)); else startCards(run.cards.items.filter(x => !x.r).map(x => x.id)); }
+export function again(kind) { const { set, name } = run[kind]; if (kind === 'quiz') startQuiz(run.quiz.items.filter(x => x.pick !== x.id).map(x => x.id)); else startCards(run.cards.items.filter(x => !x.r).map(x => x.id)); Object.assign(run[kind], { set, name }); saveRun(kind); }
 
 /* ---------- flashcards ---------- */
 export function startCards(ids) {
   const s = getSet(prefs.set), pool = ids ? ids.map(i => animalById[i]) : usable(s), n = ids ? pool.length : prefs.num === 'all' ? pool.length : Math.min(prefs.num, pool.length);
-  run.cards = { set: s.id, i: 0, flipped: false, items: shuffle(pool).slice(0, n).map(a => ({ id: a.id, p: quizPhotos(a)[0] ?? 0, r: null })) };
+  run.cards = { set: s.id, name: s.name, i: 0, flipped: false, items: shuffle(pool).slice(0, n).map(a => ({ id: a.id, p: quizPhotos(a)[0] ?? 0, r: null })) };
   saveRun('cards');
 }
 // How many photos fit on the front, and whether they stack or sit side by side: whichever covers most of the card.
@@ -166,14 +181,16 @@ export function cards() {
     label: 'Flashcards', tab: 'cards', cls: `play deck ${D.flipped ? 'flipped' : ''}`, after: dragCard, preload: nx ? [`photos/${animalById[nx.id].photos[nx.p].file}`] : [], html: `${playBar('cards', D.i, D.items.length, progress(D.items, D.i, cardOk))}
 <div class="stage">${D.i + 1 < D.items.length ? '<div class="under" aria-hidden="true"></div>' : ''}<div class="fc"><div class="in">
 <div class="face front" role="button" tabindex="0" aria-label="Flashcard. Flip it to see what it is" ${D.flipped ? 'inert' : ''}><div class="pics ${pics.dir}">${pics.use.map((p, k) => whole(a, p, k ? '' : 'What is this?', true)).join('')}</div><p class="q"><b>What is this?</b><span>${icon.flip}Tap to flip</span></p></div>
-<div class="face rear field" style="${tint(a.color)}" ${D.flipped ? '' : 'inert'}><div class="rp">${whole(a, main, '', true, 'cover')}</div><div class="rt"><div class="rs">${bigName(a.name, innerHeight < 780 ? 42 : 54, 64)}<p class="nm">${a.hawaiian ? `<b lang="haw">${esc(a.hawaiian)}</b>` : ''}<i>${esc(a.sci)}</i></p><p class="lead">${dot(a.clue)}</p>${dangerBlock(a, true)}<dl><div><dt>Size</dt><dd>${esc(a.size.text)}</dd></div><div><dt>Depth</dt><dd>${depthWords(a)}</dd></div><div><dt>Eats</dt><dd>${esc(a.eats)}</dd></div></dl></div><a class="more" href="#/a/${a.id}">More photos and facts${icon.go}</a></div></div>
+<div class="face rear field" style="${tint(a.color)}" ${D.flipped ? '' : 'inert'}><div class="rp">${whole(a, main, '', true, 'cover')}</div><div class="rt"><div class="rs">${bigName(a.name, innerHeight < 780 ? 42 : 54, 64)}<p class="nm">${a.hawaiian ? `<b lang="haw">${esc(a.hawaiian)}</b>` : ''}<i>${esc(a.sci)}</i></p>${howCommon(a)}<p class="lead">${dot(a.clue)}</p>${dangerBlock(a, true)}<dl><div><dt>Size</dt><dd>${esc(a.size.text)}</dd></div><div><dt>Depth</dt><dd>${depthWords(a)}</dd></div><div><dt>Eats</dt><dd>${esc(a.eats)}</dd></div></dl></div><a class="more" href="#/a/${a.id}">More photos and facts${icon.go}</a></div></div>
 </div><span class="tag l" aria-hidden="true">Didn’t know</span><span class="tag r" aria-hidden="true">Knew it</span></div></div>
 <div class="acts"><button class="slab flipit" data-flip><b>Flip it</b><kbd>space</kbd></button><div class="pairbar"><button class="slab alt" data-know="0"><kbd>←</kbd><b>Didn’t know</b></button><button class="slab" data-know="1"><b>Knew it</b><kbd>→</kbd></button></div></div>` };
 }
 export function flip() {
   const D = run.cards, root = $('main.deck'); if (!D || !root) return; D.flipped = !D.flipped; saveRun('cards'); quiet.start();
   root.classList.toggle('flipped', D.flipped); $('.front', root).inert = D.flipped; $('.rear', root).inert = !D.flipped;
-  setTimeout(() => { const e = $(D.flipped ? '.rear .name' : '.front', root); if (e) { e.tabIndex = D.flipped ? -1 : 0; e.focus({ preventScroll: true }); } }, calm() ? 0 : 200); // the side is hidden until halfway
+  // the side is hidden until halfway, a little longer on a slow phone, so try until the focus lands
+  const side = D.flipped, land = tries => { const e = $(side ? '.rear .name' : '.front', root); if (!e || !root.isConnected || D.flipped !== side) return; e.tabIndex = side ? -1 : 0; e.focus({ preventScroll: true }); if (document.activeElement !== e && tries) setTimeout(land, 60, tries - 1); };
+  setTimeout(land, calm() ? 0 : 200, 10);
 }
 let busy = false;
 export async function know(v) {
@@ -200,7 +217,7 @@ function dragCard(root) {
   });
   el.addEventListener('pointerup', e => {
     if (x0 === null) return; const still = Math.abs(e.clientX - x0) < 9 && Math.abs(e.clientY - y0) < 9; x0 = null;
-    if (!held) { if (still && !quiet.on) flip(); return; }
+    if (!held) { if (still && !quiet.blocks(e)) flip(); return; }
     if (Math.abs(dx) > 90 || (Math.abs(dx) > 40 && e.timeStamp - t0 < 250)) el.dispatchEvent(new CustomEvent('know', { bubbles: true, detail: dx > 0 ? 1 : 0 }));
     else { if (!calm()) el.animate([{ transform: el.style.transform }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.3,1.6,.5,1)' }); lift(); }
   });

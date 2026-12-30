@@ -1,5 +1,5 @@
 // Made by pipeline/build.mjs from pipeline/sw.template.js. Keeps the whole app on the device.
-const VERSION = 'app-338199040d', FILES = ["css/style.css","data/animals.json","fonts/archivo-ext.woff2","fonts/archivo.woff2","fonts/figtree-ext.woff2","fonts/figtree-italic-ext.woff2","fonts/figtree-italic.woff2","fonts/figtree.woff2","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-512.png","./","js/data.js","js/explore.js","js/main.js","js/offline.js","js/practice.js","js/ui.js","manifest.webmanifest"];
+const VERSION = 'app-faf429cfa2', FILES = ["css/style.css","data/animals.json","fonts/archivo-ext.woff2","fonts/archivo.woff2","fonts/figtree-ext.woff2","fonts/figtree-italic-ext.woff2","fonts/figtree-italic.woff2","fonts/figtree.woff2","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-512.png","./","js/data.js","js/explore.js","js/main.js","js/offline.js","js/practice.js","js/ui.js","manifest.webmanifest"];
 self.addEventListener('install', e => e.waitUntil(install()));
 async function install() {
   const c = await caches.open(VERSION);
